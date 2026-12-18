@@ -54,11 +54,6 @@ module cpu (
 
     wire branch_condition = funct3[2] ? less : equal;
 
-    wire [4:0] byte_shift = {data_address[1:0], 3'b000};
-
-    wire [31:0] load_shifted = data_read_data >> byte_shift;
-    reg [31:0] load_data;
-
     wire[31:0] add_result;
 
 
@@ -89,6 +84,22 @@ module cpu (
 
     wire redirect;
 
+    reg mem_valid;
+
+    reg [31:0] mem_address;
+    reg [31:0] mem_result;
+    reg [31:0] mem_store_data;
+    reg [4:0]  mem_rd;
+    reg [2:0]  mem_funct3;
+
+    reg mem_write_enable;
+    reg mem_to_reg_r;
+    reg mem_write_r;
+
+    reg [1:0] mem_event;
+
+    wire [31:0] load_data;
+
     wire id_uses_rs2 =
         id_opcode == 7'b0110011 ||
         id_opcode == 7'b0100011 ||
@@ -102,6 +113,22 @@ module cpu (
         id_opcode == 7'b1100111;
 
     // forward
+
+    wire [31:0] ex_forward_data =
+        (jump || jump_reg) ? pc_plus4 : result;
+
+    wire ex_forward_en =
+        exec_valid && write_enable && rd != 5'd0;
+
+    wire mem_forward_en =
+        mem_valid && mem_write_enable && mem_rd != 5'd0;
+
+    wire ex_hit_rs1 = ex_forward_en && id_uses_rs1 && id_rs1 == rd;
+    wire ex_hit_rs2 = ex_forward_en && id_uses_rs2 && id_rs2 == rd;
+
+    wire mem_hit_rs1 = mem_forward_en && id_uses_rs1 && id_rs1 == mem_rd;
+    wire mem_hit_rs2 = mem_forward_en && id_uses_rs2 && id_rs2 == mem_rd;
+
     wire forward_en = exec_valid && write_enable && rd != 5'd0;
     wire forward_rs1 = forward_en && id_uses_rs1 && id_rs1 == rd;
     wire forward_rs2 = forward_en && id_uses_rs2 && id_rs2 == rd;
@@ -113,7 +140,25 @@ module cpu (
      * - IF/ID Register 保持不變。
      * - ID/EX Register 插入一個 Bubble。 
     */
-    wire stall = 1'b0;
+    wire stall = id_valid && mem_to_reg && (ex_hit_rs1 || ex_hit_rs2); // 
+
+    // ex -> mem
+    wire [1:0] exec_event = 
+        (reset || !exec_valid) ? 2'd0 :
+        (exec_instruction == 32'h00000073) ? 2'd1 :
+        (exec_instruction == 32'h00100073) ? 2'd2 :
+                                        2'd0;
+
+    load_store_unit u_lsu(
+        .address(mem_address),
+        .funct3(mem_funct3),
+        .store_data(mem_store_data),
+        .read_data(data_read_data),
+
+        .write_data(data_write_data),
+        .write_mask(data_write_mask),
+        .load_data(load_data)
+    );
 
 	// clk ---|
 	// 	  |-> [PC] -- address ->
@@ -167,9 +212,9 @@ module cpu (
         .rs1_data(id_rs1_data),
         .rs2_data(id_rs2_data),
 
-        .rd(rd),
-        .write_data(write_back_data),
-        .write_enable(write_enable && exec_valid && !reset)
+        .rd(mem_rd),
+        .write_enable(mem_valid && mem_write_enable && !reset),
+        .write_data(write_back_data)
     );
 
     imm_gen u_imm (
@@ -187,20 +232,11 @@ module cpu (
         .add_result(add_result)
     );
 
-	assign data_address = add_result;
+	assign data_address = mem_address;
 
-	assign write_back_data = 
-		(jump || jump_reg) ? pc_plus4 :	
-		mem_to_reg ? load_data : result;
+	assign write_back_data = mem_to_reg_r ? load_data : mem_result;
 
-	assign data_write_data = rs2_data << byte_shift;
-
-    assign data_write_mask = 
-        (funct3 == 3'b000) ? (4'b0001 << data_address[1:0]) :
-        (funct3 == 3'b001) ? (4'b0011 << data_address[1:0]) :
-        (funct3 == 3'b010) ? 4'b1111 : 4'b0000;
-
-	assign data_write_enable = mem_write && exec_valid && !reset;
+	assign data_write_enable = mem_valid && mem_write_r && !reset;
 
 	// branch logic
 	assign branch_taken = jump || (branch && (branch_condition ^ funct3[0]));
@@ -208,7 +244,7 @@ module cpu (
     assign pc_plus4 = exec_pc + 32'd4;
 
     assign next_address = 
-        (env_event != 2'd0) ? address :
+        (env_event != 2'd0 || exec_event != 2'd0) ? address :
         redirect ?
         (jump_reg ? (result & 32'hfffffffe) : (exec_pc + imm)) :
         stall ? address :
@@ -218,38 +254,16 @@ module cpu (
                    (alu_src_a == 2'd2) ? exec_pc :
                                          rs1_data;
 
-
-    always @(*) begin
-        case (funct3)
-            3'b000: load_data = {{24{load_shifted[7]}},
-                                load_shifted[7:0]};
-
-            3'b001: load_data = {{16{load_shifted[15]}},
-                                load_shifted[15:0]};
-
-            3'b010: load_data = data_read_data;
-
-            3'b100: load_data = {24'b0, load_shifted[7:0]};
-
-            3'b101: load_data = {16'b0, load_shifted[15:0]};
-
-            default: load_data = 32'd0;
-        endcase
-    end
-
     // 0 normal, 1: ecall, 2: ebreak
     assign env_event =
-        (reset || !exec_valid)         ? 2'd0 :
-        (exec_instruction == 32'h00000073)  ? 2'd1 :
-        (exec_instruction == 32'h00100073)  ? 2'd2 :
-                                            2'd0;
+        (reset || !mem_valid)         ? 2'd0 : mem_event;
 
 
     assign redirect = exec_valid && (jump_reg || branch_taken);
 
 
     always @(posedge clk) begin
-        if (reset || redirect) begin
+        if (reset || redirect || exec_event != 2'd0) begin
             id_valid <= 1'b0;
             exec_valid <= 1'b0; // jump 了導致指令失效不能執行
         end
@@ -271,8 +285,11 @@ module cpu (
 
                 rd <= id_rd;
                 funct3 <= id_funct3;
-                rs1_data <= forward_rs1 ? write_back_data : id_rs1_data;
-                rs2_data <= forward_rs2 ? write_back_data : id_rs2_data;
+                rs1_data <= ex_hit_rs1 ? ex_forward_data : 
+                            mem_hit_rs1 ? write_back_data : id_rs1_data;
+            
+                rs2_data <= ex_hit_rs2 ? ex_forward_data :
+                            mem_hit_rs2 ? write_back_data : id_rs2_data;
                 imm <= id_imm;
 
                 alu_op <= id_alu_op;
@@ -289,5 +306,23 @@ module cpu (
         end
     end
 
+    // EX / MEM
+    always @(posedge clk) begin
+        if (reset)
+            mem_valid <= 1'b0;
+        else if (env_event == 2'd0) begin
+            mem_event <= exec_event;
+
+            mem_valid        <= exec_valid;
+            mem_address      <= add_result;
+            mem_result       <= (jump || jump_reg) ? pc_plus4 : result;
+            mem_store_data   <= rs2_data;
+            mem_rd           <= rd;
+            mem_funct3       <= funct3;
+            mem_write_enable <= write_enable;
+            mem_to_reg_r     <= mem_to_reg;
+            mem_write_r      <= mem_write;
+        end
+    end
 
 endmodule
