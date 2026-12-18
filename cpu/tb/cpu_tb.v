@@ -15,6 +15,9 @@ module cpu_tb;
 	wire data_write_enable;
 
 	wire [3:0] data_write_mask;
+	
+	wire [1:0] env_event;
+	reg [63:0] cycle_count = 64'd0;
 
 	cpu dut (
 		.clk(clk),
@@ -25,7 +28,8 @@ module cpu_tb;
 		.data_read_data(data_read_data),
 		.data_write_data(data_write_data),
 		.data_write_enable(data_write_enable),
-		.data_write_mask(data_write_mask)
+		.data_write_mask(data_write_mask),
+		.env_event(env_event)
 	);
 
 	data_memory u_dmem (
@@ -44,6 +48,13 @@ module cpu_tb;
 
 	// 每 5 ns 反轉一次 clk，完整週期是 10 ns。
     always #5 clk = ~clk;
+
+	always @(posedge clk) begin
+		if (reset)
+			cycle_count <= 64'd0;
+		else if (env_event == 2'd0)
+			cycle_count <= cycle_count + 64'd1;
+	end
 
 	always @(posedge clk) begin
 		if (!reset) begin
@@ -69,7 +80,11 @@ module cpu_tb;
         #10;
         reset = 0;
 
-        #520;
+	wait (env_event != 2'd0);
+	@(negedge clk);
+
+	$display("Event  = %d", env_event);
+	$display("Cycles = %d", cycle_count);
 
         $display("x1 = %d", dut.u_regs.registers[1]);
         $display("x2 = %d", dut.u_regs.registers[2]);
@@ -107,5 +122,11 @@ module cpu_tb;
 
         $finish;
     end
+
+	initial begin
+		#10000000;
+		$display("Simulation timeout");
+		$finish;
+	end
 
 endmodule

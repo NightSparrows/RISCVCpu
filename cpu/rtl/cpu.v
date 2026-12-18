@@ -12,7 +12,9 @@ module cpu (
 	output wire [31:0] data_write_data,
 	output wire data_write_enable,
 
-    output wire [3:0] data_write_mask
+    output wire [3:0] data_write_mask,
+
+    output wire [1:0] env_event
 );
 
 
@@ -169,5 +171,12 @@ always @(*) begin
         default: load_data = 32'd0;
     endcase
 end
+
+    // 0 normal, 1: ecall, 2: ebreak
+    assign env_event =
+        reset                           ? 2'd0 :
+        (instruction == 32'h00000073)  ? 2'd1 :
+        (instruction == 32'h00100073)  ? 2'd2 :
+                                            2'd0;
 
 endmodule
