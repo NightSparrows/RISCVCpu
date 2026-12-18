@@ -17,9 +17,9 @@ module load_store_unit (
 	assign write_data = store_data << byte_shift;
 
 	assign write_mask =
-		(funct3 == 3'b000) ? (4'b0001 << address[1:0]) :
-		(funct3 == 3'b001) ? (4'b0011 << address[1:0]) :
-		(funct3 == 3'b010) ? 4'b1111 : 4'b0000;
+		(funct3 == 3'b000) ? (4'b0001 << address[1:0]) :	// write byte
+		(funct3 == 3'b001) ? (4'b0011 << address[1:0]) :	// write short
+		(funct3 == 3'b010) ? 4'b1111 : 4'b0000;			// write word
 
 	always @(*) begin
 		case (funct3)
