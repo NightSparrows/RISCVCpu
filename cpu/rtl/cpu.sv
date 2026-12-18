@@ -6,20 +6,22 @@ module cpu (
     input  wire [31:0] instruction,
 
     output wire [31:0] data_address,
-    input wire [31:0] data_read_data,
+    input  wire [31:0] data_read_data,
     output wire [31:0] data_write_data,
-    output wire data_write_enable,
-    output wire [3:0] data_write_mask,
+    output wire        data_write_enable,
+    output wire [ 3:0] data_write_mask,
 
     output wire [1:0] env_event
 );
 
-  // ==================== Pipeline Types ====================
+  // ==================================================
+  // Pipeline Registers
+  // ==================================================
 
   typedef struct packed {
+    logic valid;
     logic [31:0] pc;
     logic [31:0] instruction;
-    logic valid;
   } if_id_t;
 
   typedef struct packed {
@@ -47,21 +49,40 @@ module cpu (
     logic jump_reg;
   } id_ex_t;
 
+  typedef struct packed {
+    logic valid;
+
+    logic [31:0] address;
+    logic [31:0] result;
+    logic [31:0] store_data;
+
+    logic [4:0] rd;
+    logic [2:0] funct3;
+
+    logic reg_write;
+    logic load;
+    logic store;
+
+    logic [1:0] event_code;
+  } ex_mem_t;
+
   if_id_t id;
   id_ex_t ex;
+  ex_mem_t mem;
 
-  // ==================== IF ====================
+  // ==================================================
+  // Signals
+  // ==================================================
 
+  // IF
   wire [31:0] next_address;
 
-  // ==================== ID ====================
-
+  // ID
   wire [4:0] id_rs1, id_rs2, id_rd;
   wire [6:0] id_opcode, id_funct7;
   wire [2:0] id_funct3;
 
-  wire [31:0] id_rs1_data, id_rs2_data;
-  wire [31:0] id_imm;
+  wire [31:0] id_rs1_data, id_rs2_data, id_imm;
 
   wire [3:0] id_alu_op;
   wire [1:0] id_alu_src_a;
@@ -71,49 +92,31 @@ module cpu (
   wire id_mem_to_reg, id_mem_write;
   wire id_branch, id_jump, id_jump_reg;
 
-  // ==================== EX ====================
-
+  // EX
   wire [31:0] alu_a, alu_b;
-  wire [31:0] result;
-  wire [31:0] add_result;
+  wire [31:0] result, add_result;
   wire [31:0] pc_plus4;
+  wire [31:0] ex_forward_data;
 
-  wire equal;
-  wire less;
+  wire equal, less;
   wire branch_condition;
   wire branch_taken;
   wire redirect;
 
   wire [1:0] exec_event;
-  wire [31:0] ex_forward_data;
 
-  // ==================== MEM / WB ====================
-
-  reg mem_valid;
-
-  reg [31:0] mem_address;
-  reg [31:0] mem_result;
-  reg [31:0] mem_store_data;
-
-  reg [4:0] mem_rd;
-  reg [2:0] mem_funct3;
-
-  reg mem_write_enable;
-  reg mem_to_reg_r;
-  reg mem_write_r;
-
-  reg [1:0] mem_event;
-
+  // MEM / WB
   wire [31:0] load_data;
   wire [31:0] write_back_data;
 
-  // ==================== Hazard ====================
-
+  // Hazard
   wire ex_hit_rs1, ex_hit_rs2;
   wire mem_hit_rs1, mem_hit_rs2;
   wire stall;
 
-  // ==================== IF Modules ====================
+  // ==================================================
+  // Instruction Fetch (IF)
+  // ==================================================
 
   pc u_pc (
       .clk(clk),
@@ -122,7 +125,17 @@ module cpu (
       .address(address)
   );
 
-  // ==================== ID Modules ====================
+  assign next_address =
+        (env_event != 2'd0 || exec_event != 2'd0) ? address :
+        redirect ? (ex.jump_reg
+                     ? (result & 32'hfffffffe)
+                     : (ex.pc + ex.imm)) :
+        stall ? address :
+        address + 32'd4;
+
+  // ==================================================
+  // Instruction Decode (ID)
+  // ==================================================
 
   decoder u_decoder (
       .instruction(id.instruction),
@@ -146,6 +159,7 @@ module cpu (
       .write_enable(id_write_enable),
       .mem_to_reg(id_mem_to_reg),
       .mem_write(id_mem_write),
+
       .branch(id_branch),
       .jump(id_jump),
       .jump_reg(id_jump_reg)
@@ -159,8 +173,8 @@ module cpu (
       .rs1_data(id_rs1_data),
       .rs2_data(id_rs2_data),
 
-      .rd(mem_rd),
-      .write_enable(mem_valid && mem_write_enable && !reset),
+      .rd(mem.rd),
+      .write_enable(mem.valid && mem.reg_write && !reset),
       .write_data(write_back_data)
   );
 
@@ -169,7 +183,13 @@ module cpu (
       .imm(id_imm)
   );
 
-  // ==================== EX Modules ====================
+  // ==================================================
+  // Execute (EX)
+  // ==================================================
+
+  assign alu_a = (ex.alu_src_a == 2'd1) ? 32'd0 : (ex.alu_src_a == 2'd2) ? ex.pc : ex.rs1_data;
+
+  assign alu_b = ex.alu_src ? ex.imm : ex.rs2_data;
 
   alu u_alu (
       .a(alu_a),
@@ -179,50 +199,9 @@ module cpu (
       .add_result(add_result)
   );
 
-  // ==================== MEM Modules ====================
-
-  load_store_unit u_lsu (
-      .address(mem_address),
-      .funct3(mem_funct3),
-      .store_data(mem_store_data),
-      .read_data(data_read_data),
-
-      .write_data(data_write_data),
-      .write_mask(data_write_mask),
-      .load_data (load_data)
-  );
-
-  // ==================== Hazard Unit ====================
-
-  hazard_unit u_hazard (
-      .id_valid(id.valid),
-      .id_opcode(id_opcode),
-      .id_rs1(id_rs1),
-      .id_rs2(id_rs2),
-
-      .ex_valid(ex.valid),
-      .ex_write_enable(ex.write_enable),
-      .ex_load(ex.mem_to_reg),
-      .ex_rd(ex.rd),
-
-      .mem_valid(mem_valid),
-      .mem_write_enable(mem_write_enable),
-      .mem_rd(mem_rd),
-
-      .ex_hit_rs1(ex_hit_rs1),
-      .ex_hit_rs2(ex_hit_rs2),
-      .mem_hit_rs1(mem_hit_rs1),
-      .mem_hit_rs2(mem_hit_rs2),
-      .stall_id(stall)
-  );
-
-  // ==================== EX Logic ====================
-
-  assign alu_a = (ex.alu_src_a == 2'd1) ? 32'd0 : (ex.alu_src_a == 2'd2) ? ex.pc : ex.rs1_data;
-
-  assign alu_b = ex.alu_src ? ex.imm : ex.rs2_data;
-
   assign pc_plus4 = ex.pc + 32'd4;
+
+  // Branch
 
   assign equal = ex.rs1_data == ex.rs2_data;
 
@@ -238,9 +217,11 @@ module cpu (
 
   assign redirect = ex.valid && (ex.jump_reg || branch_taken);
 
+  // Forwarding result
+
   assign ex_forward_data = (ex.jump || ex.jump_reg) ? pc_plus4 : result;
 
-  // ==================== Events ====================
+  // Environment events
 
   assign exec_event =
         (reset || !ex.valid) ? 2'd0 :
@@ -248,31 +229,76 @@ module cpu (
         (ex.instruction == 32'h00100073) ? 2'd2 :
                                          2'd0;
 
-  assign env_event = (reset || !mem_valid) ? 2'd0 : mem_event;
+  // ==================================================
+  // Memory Access / Write Back (MEM / WB)
+  // ==================================================
 
-  // ==================== Next PC ====================
+  load_store_unit u_lsu (
+      .address(mem.address),
+      .funct3(mem.funct3),
+      .store_data(mem.store_data),
+      .read_data(data_read_data),
 
-  assign next_address =
-        (env_event != 2'd0 || exec_event != 2'd0) ? address :
-        redirect ? (ex.jump_reg
-                     ? (result & 32'hfffffffe)
-                     : (ex.pc + ex.imm)) :
-        stall ? address :
-        address + 32'd4;
+      .write_data(data_write_data),
+      .write_mask(data_write_mask),
+      .load_data (load_data)
+  );
 
-  // ==================== MEM / WB Logic ====================
+  assign data_address = mem.address;
 
-  assign data_address = mem_address;
+  assign data_write_enable = mem.valid && mem.store && !reset;
 
-  assign data_write_enable = mem_valid && mem_write_r && !reset;
+  assign write_back_data = mem.load ? load_data : mem.result;
 
-  assign write_back_data = mem_to_reg_r ? load_data : mem_result;
+  assign env_event = (reset || !mem.valid) ? 2'd0 : mem.event_code;
 
-  // ==================== IF/ID & ID/EX Registers ====================
+  // ==================================================
+  // Hazard Detection
+  // ==================================================
+
+  hazard_unit u_hazard (
+      .id_valid(id.valid),
+      .id_opcode(id_opcode),
+      .id_rs1(id_rs1),
+      .id_rs2(id_rs2),
+
+      .ex_valid(ex.valid),
+      .ex_write_enable(ex.write_enable),
+      .ex_load(ex.mem_to_reg),
+      .ex_rd(ex.rd),
+
+      .mem_valid(mem.valid),
+      .mem_write_enable(mem.reg_write),
+      .mem_rd(mem.rd),
+
+      .ex_hit_rs1(ex_hit_rs1),
+      .ex_hit_rs2(ex_hit_rs2),
+      .mem_hit_rs1(mem_hit_rs1),
+      .mem_hit_rs2(mem_hit_rs2),
+      .stall_id(stall)
+  );
+
+  // ==================================================
+  // IF -> ID
+  // ==================================================
 
   always_ff @(posedge clk) begin
     if (reset || redirect || exec_event != 2'd0) begin
       id.valid <= 1'b0;
+
+    end else if (env_event == 2'd0 && !stall) begin
+      id.valid       <= 1'b1;
+      id.pc          <= address;
+      id.instruction <= instruction;
+    end
+  end
+
+  // ==================================================
+  // ID -> EX
+  // ==================================================
+
+  always_ff @(posedge clk) begin
+    if (reset || redirect || exec_event != 2'd0) begin
       ex.valid <= 1'b0;
 
     end else if (env_event == 2'd0) begin
@@ -280,15 +306,9 @@ module cpu (
         ex.valid <= 1'b0;
 
       end else begin
-        // IF -> ID
-        id.pc <= address;
-        id.instruction <= instruction;
-        id.valid <= 1'b1;
-
-        // ID -> EX
+        ex.valid <= id.valid;
         ex.pc <= id.pc;
         ex.instruction <= id.instruction;
-        ex.valid <= id.valid;
 
         ex.rd <= id_rd;
         ex.funct3 <= id_funct3;
@@ -314,26 +334,29 @@ module cpu (
     end
   end
 
-  // ==================== EX/MEM Register ====================
+  // ==================================================
+  // EX -> MEM
+  // ==================================================
 
   always_ff @(posedge clk) begin
     if (reset) begin
-      mem_valid <= 1'b0;
+      mem.valid <= 1'b0;
 
     end else if (env_event == 2'd0) begin
-      mem_event        <= exec_event;
+      mem.valid      <= ex.valid;
 
-      mem_valid        <= ex.valid;
-      mem_address      <= add_result;
-      mem_result       <= ex_forward_data;
-      mem_store_data   <= ex.rs2_data;
+      mem.address    <= add_result;
+      mem.result     <= ex_forward_data;
+      mem.store_data <= ex.rs2_data;
 
-      mem_rd           <= ex.rd;
-      mem_funct3       <= ex.funct3;
+      mem.rd         <= ex.rd;
+      mem.funct3     <= ex.funct3;
 
-      mem_write_enable <= ex.write_enable;
-      mem_to_reg_r     <= ex.mem_to_reg;
-      mem_write_r      <= ex.mem_write;
+      mem.reg_write  <= ex.write_enable;
+      mem.load       <= ex.mem_to_reg;
+      mem.store      <= ex.mem_write;
+
+      mem.event_code <= exec_event;
     end
   end
 
