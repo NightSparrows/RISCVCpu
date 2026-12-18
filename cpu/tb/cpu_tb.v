@@ -119,6 +119,7 @@ module cpu_tb;
 	$display("x31 = %h", dut.u_regs.registers[31]);
 	$display("memory[3] = %h", u_dmem.memory[3]);
 	$display("memory[2] = %d", u_dmem.memory[2]);
+	$display("Return value = %d", dut.u_regs.registers[10]);
 
         $finish;
     end
