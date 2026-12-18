@@ -22,6 +22,21 @@ module cpu_tb;
   wire data_request;
   wire data_ready;
 
+  // cache <-> memory
+  wire mem_request;
+  wire mem_ready;
+
+  wire [31:0] mem_address;
+  wire [31:0] mem_read_data;
+  wire [31:0] mem_write_data;
+
+  wire mem_write_enable;
+  wire [3:0] mem_write_mask;
+
+  integer cache_hits;
+  integer cache_misses;
+  integer memory_stalls;
+
   cpu dut (
       .clk(clk),
       .reset(reset),
@@ -39,20 +54,43 @@ module cpu_tb;
       .data_write_mask(data_write_mask)
   );
 
+  data_cache u_cache (
+      .clk  (clk),
+      .reset(reset),
+
+      // CPU side
+      .cpu_request(data_request),
+      .cpu_ready(data_ready),
+      .cpu_address(data_address),
+      .cpu_write_enable(data_write_enable),
+      .cpu_write_data(data_write_data),
+      .cpu_write_mask(data_write_mask),
+      .cpu_read_data(data_read_data),
+
+      // Memory side
+      .mem_request(mem_request),
+      .mem_ready(mem_ready),
+      .mem_address(mem_address),
+      .mem_write_enable(mem_write_enable),
+      .mem_write_data(mem_write_data),
+      .mem_write_mask(mem_write_mask),
+      .mem_read_data(mem_read_data)
+  );
+
   data_memory #(
       .LATENCY(5)
   ) u_dmem (
       .clk  (clk),
       .reset(reset),
 
-      .request(data_request),
-      .ready  (data_ready),
+      .request(mem_request),
+      .ready  (mem_ready),
 
-      .address(data_address),
-      .write_enable(data_write_enable),
-      .write_data(data_write_data),
-      .write_mask(data_write_mask),
-      .read_data(data_read_data)
+      .address(mem_address),
+      .write_enable(mem_write_enable),
+      .write_data(mem_write_data),
+      .write_mask(mem_write_mask),
+      .read_data(mem_read_data)
   );
 
   instruction_memory u_imem (
@@ -79,6 +117,22 @@ module cpu_tb;
       end
 
       if (dut.stall && !dut.redirect) $display("STALL: ID_PC=%h", dut.id.pc);
+    end
+  end
+
+  // 計算hit rate, stalls等
+  always @(posedge clk) begin
+    if (reset) begin
+      cache_hits <= 0;
+      cache_misses <= 0;
+      memory_stalls <= 0;
+    end else begin
+      if (data_request && data_ready && !data_write_enable) begin
+        if (u_cache.hit) cache_hits <= cache_hits + 1;
+        else cache_misses <= cache_misses + 1;
+      end
+
+      if (dut.stall_mem) memory_stalls <= memory_stalls + 1;
     end
   end
 
@@ -131,6 +185,9 @@ module cpu_tb;
     $display("memory[3] = %h", u_dmem.memory[3]);
     $display("memory[2] = %d", u_dmem.memory[2]);
     $display("Return value = %d", dut.u_regs.registers[10]);
+    $display("Cache hits    = %0d", cache_hits);
+    $display("Cache misses  = %0d", cache_misses);
+    $display("Memory stalls = %0d", memory_stalls);
 
     $finish;
   end
