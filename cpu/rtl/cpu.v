@@ -101,6 +101,11 @@ module cpu (
         id_opcode == 7'b0000011 ||
         id_opcode == 7'b1100111;
 
+    // forward
+    wire forward_en = exec_valid && write_enable && rd != 5'd0;
+    wire forward_rs1 = forward_en && id_uses_rs1 && id_rs1 == rd;
+    wire forward_rs2 = forward_en && id_uses_rs2 && id_rs2 == rd;
+
     // stall detection
     /*
      * Stall 時需要做到三件事：
@@ -108,15 +113,7 @@ module cpu (
      * - IF/ID Register 保持不變。
      * - ID/EX Register 插入一個 Bubble。 
     */
-    wire stall =
-        id_valid &&
-        exec_valid &&
-        write_enable &&
-        (rd != 5'd0) &&
-        (
-            (id_uses_rs1 && id_rs1 == rd) ||
-            (id_uses_rs2 && id_rs2 == rd)
-        );
+    wire stall = 1'b0;
 
 	// clk ---|
 	// 	  |-> [PC] -- address ->
@@ -274,8 +271,8 @@ module cpu (
 
                 rd <= id_rd;
                 funct3 <= id_funct3;
-                rs1_data <= id_rs1_data;
-                rs2_data <= id_rs2_data;
+                rs1_data <= forward_rs1 ? write_back_data : id_rs1_data;
+                rs2_data <= forward_rs2 ? write_back_data : id_rs2_data;
                 imm <= id_imm;
 
                 alu_op <= id_alu_op;
