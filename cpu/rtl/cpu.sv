@@ -20,12 +20,14 @@ module cpu (
 
   typedef struct packed {
     logic valid;
+    logic [31:0] predicted_next_pc;
     logic [31:0] pc;
     logic [31:0] instruction;
   } if_id_t;
 
   typedef struct packed {
     logic valid;
+    logic [31:0] predicted_next_pc;
     logic [31:0] pc;
     logic [31:0] instruction;
 
@@ -47,6 +49,7 @@ module cpu (
     logic branch;
     logic jump;
     logic jump_reg;
+
   } id_ex_t;
 
   typedef struct packed {
@@ -76,6 +79,9 @@ module cpu (
 
   // IF
   wire [31:0] next_address;
+
+  wire [31:0] predicted_next_pc;
+  wire [31:0] actual_next_pc;
 
   // ID
   wire [4:0] id_rs1, id_rs2, id_rd;
@@ -125,13 +131,17 @@ module cpu (
       .address(address)
   );
 
+  branch_predictor u_predictor (
+      .pc(address),
+      .instruction(instruction),
+      .predicted_next_pc(predicted_next_pc)
+  );
+
   assign next_address =
         (env_event != 2'd0 || exec_event != 2'd0) ? address :
-        redirect ? (ex.jump_reg
-                     ? (result & 32'hfffffffe)
-                     : (ex.pc + ex.imm)) :
+        redirect ? actual_next_pc :
         stall ? address :
-        address + 32'd4;
+        predicted_next_pc;
 
   // ==================================================
   // Instruction Decode (ID)
@@ -215,7 +225,12 @@ module cpu (
 
   assign branch_taken = ex.jump || (ex.branch && (branch_condition ^ ex.funct3[0]));
 
-  assign redirect = ex.valid && (ex.jump_reg || branch_taken);
+  assign actual_next_pc = 
+          ex.jump_reg ? (result & 32'hfffffffe) :
+          branch_taken ? ex.pc + ex.imm :
+            ex.pc + 32'd4;
+
+  assign redirect = ex.valid && (actual_next_pc != ex.predicted_next_pc);
 
   // Forwarding result
 
@@ -287,9 +302,10 @@ module cpu (
       id.valid <= 1'b0;
 
     end else if (env_event == 2'd0 && !stall) begin
-      id.valid       <= 1'b1;
-      id.pc          <= address;
-      id.instruction <= instruction;
+      id.valid             <= 1'b1;
+      id.predicted_next_pc <= predicted_next_pc;
+      id.pc                <= address;
+      id.instruction       <= instruction;
     end
   end
 
@@ -307,6 +323,7 @@ module cpu (
 
       end else begin
         ex.valid <= id.valid;
+        ex.predicted_next_pc <= id.predicted_next_pc;
         ex.pc <= id.pc;
         ex.instruction <= id.instruction;
 
