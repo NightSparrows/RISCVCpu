@@ -1,0 +1,93 @@
+`timescale 1ns / 1ps
+
+module cpu_tb;
+
+    reg clk = 0;
+    reg reset = 1;
+
+	wire [31:0] address;
+	wire [31:0] instruction;
+
+	wire [31:0] data_address;
+	wire [31:0] data_read_data;
+
+	wire [31:0] data_write_data;
+	wire data_write_enable;
+
+	cpu dut (
+		.clk(clk),
+		.reset(reset),
+		.address(address),
+		.instruction(instruction),
+		.data_address(data_address),
+		.data_read_data(data_read_data),
+		.data_write_data(data_write_data),
+		.data_write_enable(data_write_enable)
+	);
+
+	data_memory u_dmem (
+		.clk(clk),
+		.write_enable(data_write_enable),
+		.address(data_address),
+		.write_data(data_write_data),
+		.read_data(data_read_data)
+	);
+
+	instruction_memory u_imem (
+		.address(address),
+		.instruction(instruction)
+	);
+
+	// 每 5 ns 反轉一次 clk，完整週期是 10 ns。
+    always #5 clk = ~clk;
+
+	always @(posedge clk) begin
+		if (!reset) begin
+			$display(
+			"PC=%h INST=%h ADDR=%h DATA=%h WE=%b MTR=%b WB=%h",
+			address,
+			instruction,
+			data_address,
+			data_read_data,
+			dut.write_enable,
+			dut.mem_to_reg,
+			dut.write_back_data
+			);
+		end
+	end
+
+    initial begin
+	u_dmem.memory[1] = 32'd123;
+
+        $dumpfile("build/cpu.vcd");
+        $dumpvars(0, cpu_tb);
+
+        #10;
+        reset = 0;
+
+        #280;
+
+        $display("x1 = %d", dut.u_regs.registers[1]);
+        $display("x2 = %d", dut.u_regs.registers[2]);
+        $display("x3 = %d", dut.u_regs.registers[3]);
+        $display("x4 = %d", dut.u_regs.registers[4]);
+	$display("x5 = %d", dut.u_regs.registers[5]);
+	$display("x6 = %d", dut.u_regs.registers[6]);
+	$display("x7 = %d", dut.u_regs.registers[7]);
+	$display("x8 = %d", dut.u_regs.registers[8]);
+	$display("x9 = %d", dut.u_regs.registers[9]);
+	$display("x10 = %d", dut.u_regs.registers[10]);
+	$display("x11 = %d", dut.u_regs.registers[11]);
+	$display("x12 = %d", dut.u_regs.registers[12]);
+	$display("x13 = %d", dut.u_regs.registers[13]);
+	$display("x14 = %d", dut.u_regs.registers[14]);
+	$display("x15 = %d", dut.u_regs.registers[15]);
+	$display("x16 = %d", dut.u_regs.registers[16]);
+	$display("x17 = %h", dut.u_regs.registers[17]);
+	$display("x18 = %h", dut.u_regs.registers[18]);
+	$display("memory[2] = %d", u_dmem.memory[2]);
+
+        $finish;
+    end
+
+endmodule
