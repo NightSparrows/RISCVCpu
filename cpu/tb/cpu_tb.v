@@ -14,6 +14,8 @@ module cpu_tb;
 	wire [31:0] data_write_data;
 	wire data_write_enable;
 
+	wire [3:0] data_write_mask;
+
 	cpu dut (
 		.clk(clk),
 		.reset(reset),
@@ -22,7 +24,8 @@ module cpu_tb;
 		.data_address(data_address),
 		.data_read_data(data_read_data),
 		.data_write_data(data_write_data),
-		.data_write_enable(data_write_enable)
+		.data_write_enable(data_write_enable),
+		.data_write_mask(data_write_mask)
 	);
 
 	data_memory u_dmem (
@@ -30,7 +33,8 @@ module cpu_tb;
 		.write_enable(data_write_enable),
 		.address(data_address),
 		.write_data(data_write_data),
-		.read_data(data_read_data)
+		.read_data(data_read_data),
+		.write_mask(data_write_mask)
 	);
 
 	instruction_memory u_imem (
@@ -65,7 +69,7 @@ module cpu_tb;
         #10;
         reset = 0;
 
-        #450;
+        #520;
 
         $display("x1 = %d", dut.u_regs.registers[1]);
         $display("x2 = %d", dut.u_regs.registers[2]);
@@ -96,6 +100,9 @@ module cpu_tb;
 	$display("x27 = %h", dut.u_regs.registers[27]);
 	$display("x28 = %h", dut.u_regs.registers[28]);
 	$display("x29 = %h", dut.u_regs.registers[29]);
+	$display("x30 = %h", dut.u_regs.registers[30]);
+	$display("x31 = %h", dut.u_regs.registers[31]);
+	$display("memory[3] = %h", u_dmem.memory[3]);
 	$display("memory[2] = %d", u_dmem.memory[2]);
 
         $finish;

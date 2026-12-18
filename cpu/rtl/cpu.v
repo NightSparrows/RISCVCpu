@@ -10,7 +10,9 @@ module cpu (
 	input wire [31:0] data_read_data,
 
 	output wire [31:0] data_write_data,
-	output wire data_write_enable
+	output wire data_write_enable,
+
+    output wire [3:0] data_write_mask
 );
 
 
@@ -55,6 +57,10 @@ module cpu (
 
     wire branch_condition = funct3[2] ? less : equal;
 
+    wire [4:0] byte_shift = {data_address[1:0], 3'b000};
+
+    wire [31:0] load_shifted = data_read_data >> byte_shift;
+    reg [31:0] load_data;
 
 	// clk ---|
 	// 	  |-> [PC] -- address ->
@@ -120,9 +126,15 @@ module cpu (
 
 	assign write_back_data = 
 		(jump || jump_reg) ? pc_plus4 :	
-		mem_to_reg ? data_read_data : result;
+		mem_to_reg ? load_data : result;
 
-	assign data_write_data = rs2_data;
+	assign data_write_data = rs2_data << byte_shift;
+
+    assign data_write_mask = 
+        (funct3 == 3'b000) ? (4'b0001 << data_address[1:0]) :
+        (funct3 == 3'b001) ? (4'b0011 << data_address[1:0]) :
+        (funct3 == 3'b010) ? 4'b1111 : 4'b0000;
+
 	assign data_write_enable = mem_write && !reset;
 
 	// branch logic
@@ -138,5 +150,24 @@ module cpu (
     assign alu_a = (alu_src_a == 2'd1) ? 32'd0 :
                    (alu_src_a == 2'd2) ? address :
                                          rs1_data;
+
+
+always @(*) begin
+    case (funct3)
+        3'b000: load_data = {{24{load_shifted[7]}},
+                            load_shifted[7:0]};
+
+        3'b001: load_data = {{16{load_shifted[15]}},
+                            load_shifted[15:0]};
+
+        3'b010: load_data = data_read_data;
+
+        3'b100: load_data = {24'b0, load_shifted[7:0]};
+
+        3'b101: load_data = {16'b0, load_shifted[15:0]};
+
+        default: load_data = 32'd0;
+    endcase
+end
 
 endmodule

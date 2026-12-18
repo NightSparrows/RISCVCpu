@@ -42,12 +42,17 @@ module control (
 		funct7 == 7'b0000000 ||
 		(funct3 == 3'b101 && funct7 == 7'b0100000)
 	);
+	wire is_load = opcode == 7'b0000011 &&
+		(funct3 == 3'b000 ||
+		funct3 == 3'b001 ||
+		funct3 == 3'b010 ||
+		funct3 == 3'b100 ||
+		funct3 == 3'b101);
 
-	wire is_lw = opcode == 7'b0000011
-		&& funct3 == 3'b010;
-
-	wire is_sw = opcode == 7'b0100011
-		&& funct3 == 3'b010;
+	wire is_store = opcode == 7'b0100011 &&
+		(funct3 == 3'b000 ||
+		funct3 == 3'b001 ||
+		funct3 == 3'b010);
 
 	wire is_jal = opcode == 7'b1101111;
 
@@ -63,18 +68,17 @@ module control (
 
 	// 0 = register, 1 = other
 	assign alu_src = 
-		is_op_imm || is_lw || is_sw || 
+		is_op_imm || is_load || is_store || 
 		is_jalr || is_lui || is_auipc;
 
 	// 會不會寫入
 	assign write_enable = 
-		is_op || is_op_imm || 
-		is_lw || is_jal || is_jalr ||
-		is_lui || is_auipc;
+		is_op || is_op_imm || is_load ||
+		is_jal || is_jalr || is_lui || is_auipc;
 
-	assign mem_to_reg = is_lw;
+	assign mem_to_reg = is_load;
 
-	assign mem_write = is_sw;
+	assign mem_write = is_store;
 
 	// RISCV branch reserve 010, 011
 	wire branch_valid =
