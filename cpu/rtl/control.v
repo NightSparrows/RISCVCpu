@@ -49,12 +49,6 @@ module control (
 	wire is_sw = opcode == 7'b0100011
 		&& funct3 == 3'b010;
 
-	wire is_beq = opcode == 7'b1100011
-		&& funct3 == 3'b000;
-
-	wire is_bne = opcode == 7'b1100011
-		&& funct3 == 3'b001;
-
 	wire is_jal = opcode == 7'b1101111;
 
 	wire is_jalr = opcode == 7'b1100111 && funct3 == 3'b000;
@@ -82,8 +76,13 @@ module control (
 
 	assign mem_write = is_sw;
 
-	assign branch = is_beq || is_bne;
-	assign branch_ne = is_bne;
+	// RISCV branch reserve 010, 011
+	wire branch_valid =
+		funct3 == 3'b000 ||
+		funct3 == 3'b001 ||
+		funct3[2];
+
+	assign branch = opcode == 7'b1100011 && branch_valid;
 
 	assign jump = is_jal;
 

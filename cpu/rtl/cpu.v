@@ -37,8 +37,6 @@ module cpu (
 	wire branch;
 	wire branch_taken;
 
-	wire branch_ne;
-
 	wire jump;
 
     wire jump_reg;
@@ -48,6 +46,15 @@ module cpu (
 
     wire [1:0] alu_src_a;
     wire[31:0] alu_a;
+
+    wire equal = rs1_data == rs2_data;
+
+    wire less = funct3[1]
+        ? (rs1_data < rs2_data)
+        : ($signed(rs1_data) < $signed(rs2_data));
+
+    wire branch_condition = funct3[2] ? less : equal;
+
 
 	// clk ---|
 	// 	  |-> [PC] -- address ->
@@ -79,7 +86,6 @@ module cpu (
         .mem_to_reg(mem_to_reg),
         .mem_write(mem_write),
         .branch(branch),
-        .branch_ne(branch_ne),
         .jump(jump),
         .jump_reg(jump_reg),
         .alu_src_a(alu_src_a)
@@ -120,9 +126,7 @@ module cpu (
 	assign data_write_enable = mem_write && !reset;
 
 	// branch logic
-	wire equal = rs1_data == rs2_data;
-
-	assign branch_taken = jump || branch && (equal ^ branch_ne);
+	assign branch_taken = jump || (branch && (branch_condition ^ funct3[0]));
 
     assign pc_plus4 = address + 32'd4;
 
