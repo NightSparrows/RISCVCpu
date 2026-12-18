@@ -64,6 +64,8 @@ module cpu (
     wire [31:0] load_shifted = data_read_data >> byte_shift;
     reg [31:0] load_data;
 
+    wire[31:0] add_result;
+
 	// clk ---|
 	// 	  |-> [PC] -- address ->
 	// reset -|
@@ -121,10 +123,11 @@ module cpu (
         .a(alu_a),
         .b(alu_b),
         .op(alu_op),
-        .result(result)
+        .result(result),
+        .add_result(add_result)
     );
 
-	assign data_address = result;
+	assign data_address = add_result;
 
 	assign write_back_data = 
 		(jump || jump_reg) ? pc_plus4 :	
@@ -145,6 +148,7 @@ module cpu (
     assign pc_plus4 = address + 32'd4;
 
     assign next_address = 
+        (env_event != 2'd0) ? address :
         jump_reg ? (result & 32'hfffffffe) :
         branch_taken ? (address + imm) :
                     pc_plus4;

@@ -67,9 +67,7 @@ module control (
 			4'b0000;
 
 	// 0 = register, 1 = other
-	assign alu_src = 
-		is_op_imm || is_load || is_store || 
-		is_jalr || is_lui || is_auipc;
+	assign alu_src = opcode != 7'b0110011;
 
 	// 會不會寫入
 	assign write_enable = 

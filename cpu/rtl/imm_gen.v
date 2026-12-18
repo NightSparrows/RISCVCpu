@@ -2,7 +2,7 @@
 // 就是 addi這種會直接把數值寫在指令裡的
 module imm_gen (
     input wire [31:0] instruction,
-    output wire [31:0] imm
+    output reg [31:0] imm
 );
 
     	wire [6:0] opcode = instruction[6:0];
@@ -41,11 +41,21 @@ module imm_gen (
 		instruction[31:12], 12'b0
 	};
 
-    	assign imm = 	(opcode == 7'b0100011) ? imm_s :
-			(opcode == 7'b1100011) ? imm_b : 
-			(opcode == 7'b1101111) ? imm_j :
-			(opcode == 7'b0110111) || 
-			(opcode == 7'b0010111) ? imm_u :
-	     					 imm_i;
+	always @(*) begin
+		case (opcode)
+			7'b0000011,
+			7'b0010011,
+			7'b1100111: imm = imm_i;
+
+			7'b0100011: imm = imm_s;
+			7'b1100011: imm = imm_b;
+			7'b1101111: imm = imm_j;
+
+			7'b0110111,
+			7'b0010111: imm = imm_u;
+
+			default: imm = 32'd0;
+		endcase
+	end
 
 endmodule
