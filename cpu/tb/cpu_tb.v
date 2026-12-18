@@ -65,7 +65,7 @@ module cpu_tb;
         #10;
         reset = 0;
 
-        #280;
+        #380;
 
         $display("x1 = %d", dut.u_regs.registers[1]);
         $display("x2 = %d", dut.u_regs.registers[2]);
@@ -85,6 +85,16 @@ module cpu_tb;
 	$display("x16 = %d", dut.u_regs.registers[16]);
 	$display("x17 = %h", dut.u_regs.registers[17]);
 	$display("x18 = %h", dut.u_regs.registers[18]);
+	$display("x19 = %d", dut.u_regs.registers[19]);
+	$display("x20 = %d", dut.u_regs.registers[20]);
+	$display("x21 = %d", dut.u_regs.registers[21]);
+	$display("x22 = %d", dut.u_regs.registers[22]);
+	$display("x23 = %d", dut.u_regs.registers[23]);
+	$display("x24 = %d", dut.u_regs.registers[24]);
+	$display("x25 = %d", dut.u_regs.registers[25]);
+	$display("x26 = %d", dut.u_regs.registers[26]);
+	$display("x27 = %h", dut.u_regs.registers[27]);
+	$display("x28 = %h", dut.u_regs.registers[28]);
 	$display("memory[2] = %d", u_dmem.memory[2]);
 
         $finish;

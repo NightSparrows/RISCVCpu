@@ -22,7 +22,7 @@ module cpu (
     wire [31:0] imm;
 
 
-    wire alu_op;
+    wire [3:0] alu_op;
     wire alu_src;
     wire write_enable;
     wire mem_write;

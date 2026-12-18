@@ -7,7 +7,7 @@ module control (
     input wire [6:0] funct7,
 
 	// alu的operation
-	output wire alu_op,
+	output wire [3:0] alu_op,
 	// alu 第2個輸入是誰 0 register, 1 immediate
 	output wire alu_src,
 	output wire write_enable,
@@ -29,16 +29,19 @@ module control (
 	output wire [1:0] alu_src_a
 );
 
-	wire is_add = opcode == 7'b0110011
-		&& funct3 == 3'b000
-		&& funct7 == 7'b0000000;
+	wire is_op = opcode == 7'b0110011 &&
+	(
+		funct7 == 7'b0000000 ||
+		(funct7 == 7'b0100000 &&
+		(funct3 == 3'b000 || funct3 == 3'b101))
+	);
 
-	wire is_sub = opcode == 7'b0110011
-		&& funct3 == 3'b000
-		&& funct7 == 7'b0100000;
-
-	wire is_addi = opcode == 7'b0010011
-		&& funct3 == 3'b000;
+	wire is_op_imm = opcode == 7'b0010011 &&
+	(
+		(funct3 != 3'b001 && funct3 != 3'b101) ||
+		funct7 == 7'b0000000 ||
+		(funct3 == 3'b101 && funct7 == 7'b0100000)
+	);
 
 	wire is_lw = opcode == 7'b0000011
 		&& funct3 == 3'b010;
@@ -59,15 +62,19 @@ module control (
 	wire is_lui = opcode == 7'b0110111;
 	wire is_auipc = opcode == 7'b0010111;
 
-	assign alu_op = is_sub;
+	assign alu_op = 
+		is_op ? {funct7[5], funct3} :
+		is_op_imm ? {(funct3 == 3'b101 && funct7[5]), funct3} :
+			4'b0000;
+
 	// 0 = register, 1 = other
 	assign alu_src = 
-		is_addi || is_lw || is_sw || 
+		is_op_imm || is_lw || is_sw || 
 		is_jalr || is_lui || is_auipc;
 
 	// 會不會寫入
 	assign write_enable = 
-		is_add || is_sub || is_addi || 
+		is_op || is_op_imm || 
 		is_lw || is_jal || is_jalr ||
 		is_lui || is_auipc;
 
