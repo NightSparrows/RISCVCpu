@@ -84,6 +84,11 @@ module cpu (
   // Signals
   // ==================================================
 
+  // Pipeline
+  wire hold_pc;
+  wire flush_id, flush_ex, flush_mem;
+  wire advance_front, advance_mem;
+
   // IF
   wire [31:0] next_address;
 
@@ -128,6 +133,29 @@ module cpu (
   wire stall;
   wire stall_mem;
 
+
+  // ==================================================
+  // Pipeline Control
+  // ==================================================
+
+  pipeline_control u_pipeline_control (
+      .reset(reset),
+      .stall_id(stall),
+      .stall_mem(stall_mem),
+      .redirect(redirect),
+      .exec_stop(exec_event != 2'd0),
+      .halted(env_event != 2'd0),
+
+      .hold_pc(hold_pc),
+
+      .flush_id (flush_id),
+      .flush_ex (flush_ex),
+      .flush_mem(flush_mem),
+
+      .advance_front(advance_front),
+      .advance_mem  (advance_mem)
+  );
+
   // ==================================================
   // Instruction Fetch (IF)
   // ==================================================
@@ -145,11 +173,7 @@ module cpu (
       .predicted_next_pc(predicted_next_pc)
   );
 
-  assign next_address =
-        (stall_mem || env_event != 2'd0 || exec_event != 2'd0) ? address :
-        redirect ? actual_next_pc :
-        stall ? address :
-        predicted_next_pc;
+  assign next_address = hold_pc ? address : redirect ? actual_next_pc : predicted_next_pc;
 
   // ==================================================
   // Instruction Decode (ID)
@@ -192,7 +216,7 @@ module cpu (
       .rs2_data(id_rs2_data),
 
       .rd(mem.rd),
-      .write_enable(mem.valid && mem.reg_write && !reset && !stall_mem),
+      .write_enable(mem.valid && mem.reg_write && advance_mem),
       .write_data(write_back_data)
   );
 
@@ -311,10 +335,10 @@ module cpu (
   // ==================================================
 
   always_ff @(posedge clk) begin
-    if (reset || (!stall_mem && (redirect || exec_event != 2'd0))) begin
+    if (flush_id) begin
       id.valid <= 1'b0;
 
-    end else if (!stall_mem && env_event == 2'd0 && !stall) begin
+    end else if (advance_front) begin
       id.valid             <= 1'b1;
       id.predicted_next_pc <= predicted_next_pc;
       id.pc                <= address;
@@ -327,10 +351,10 @@ module cpu (
   // ==================================================
 
   always_ff @(posedge clk) begin
-    if (reset || (!stall_mem && (redirect || exec_event != 2'd0))) begin
+    if (flush_ex) begin
       ex.valid <= 1'b0;
 
-    end else if (!stall_mem && env_event == 2'd0) begin
+    end else if (advance_front) begin
       if (stall) begin
         ex.valid <= 1'b0;
 
@@ -369,10 +393,10 @@ module cpu (
   // ==================================================
 
   always_ff @(posedge clk) begin
-    if (reset) begin
+    if (flush_mem) begin
       mem.valid <= 1'b0;
 
-    end else if (!stall_mem && env_event == 2'd0) begin
+    end else if (advance_mem) begin
       mem.valid      <= ex.valid;
 
       mem.address    <= add_result;
