@@ -58,16 +58,25 @@ module cpu_tb;
 
 	always @(posedge clk) begin
 		if (!reset) begin
-			$display(
-			"PC=%h INST=%h ADDR=%h DATA=%h WE=%b MTR=%b WB=%h",
-			address,
-			instruction,
-			data_address,
-			data_read_data,
-			dut.write_enable,
-			dut.mem_to_reg,
-			dut.write_back_data
-			);
+			if (dut.exec_valid) begin
+				$display(
+					"FETCH_PC=%h EXEC_PC=%h INST=%h ADDR=%h DATA=%h WE=%b MTR=%b WB=%h",
+					address,
+					dut.exec_pc,
+					dut.exec_instruction,
+					data_address,
+					data_read_data,
+					dut.write_enable,
+					dut.mem_to_reg,
+					dut.write_back_data
+				);
+			end
+			else begin
+				$display("FETCH_PC=%h BUBBLE", address);
+			end
+
+			if (dut.stall && !dut.redirect)
+				$display("STALL: ID_PC=%h", dut.id_pc);
 		end
 	end
 
