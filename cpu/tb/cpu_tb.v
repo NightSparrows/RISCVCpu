@@ -19,26 +19,40 @@ module cpu_tb;
   wire [1:0] env_event;
   reg [63:0] cycle_count = 64'd0;
 
+  wire data_request;
+  wire data_ready;
+
   cpu dut (
       .clk(clk),
       .reset(reset),
       .address(address),
       .instruction(instruction),
+      .env_event(env_event),
+
+      // memory
+      .data_request(data_request),
+      .data_ready(data_ready),
       .data_address(data_address),
       .data_read_data(data_read_data),
       .data_write_data(data_write_data),
       .data_write_enable(data_write_enable),
-      .data_write_mask(data_write_mask),
-      .env_event(env_event)
+      .data_write_mask(data_write_mask)
   );
 
-  data_memory u_dmem (
-      .clk(clk),
-      .write_enable(data_write_enable),
+  data_memory #(
+      .LATENCY(5)
+  ) u_dmem (
+      .clk  (clk),
+      .reset(reset),
+
+      .request(data_request),
+      .ready  (data_ready),
+
       .address(data_address),
+      .write_enable(data_write_enable),
       .write_data(data_write_data),
-      .read_data(data_read_data),
-      .write_mask(data_write_mask)
+      .write_mask(data_write_mask),
+      .read_data(data_read_data)
   );
 
   instruction_memory u_imem (

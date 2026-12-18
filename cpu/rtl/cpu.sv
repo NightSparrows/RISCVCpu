@@ -5,13 +5,20 @@ module cpu (
     output wire [31:0] address,
     input  wire [31:0] instruction,
 
+    output wire [1:0] env_event,
+
+    // memory
+    // 記憶體完成訊號
+    input  wire data_ready,
+    // request 記憶體資料
+    output wire data_request,
+
     output wire [31:0] data_address,
+
     input  wire [31:0] data_read_data,
     output wire [31:0] data_write_data,
     output wire        data_write_enable,
-    output wire [ 3:0] data_write_mask,
-
-    output wire [1:0] env_event
+    output wire [ 3:0] data_write_mask
 );
 
   // ==================================================
@@ -119,6 +126,7 @@ module cpu (
   wire ex_hit_rs1, ex_hit_rs2;
   wire mem_hit_rs1, mem_hit_rs2;
   wire stall;
+  wire stall_mem;
 
   // ==================================================
   // Instruction Fetch (IF)
@@ -138,7 +146,7 @@ module cpu (
   );
 
   assign next_address =
-        (env_event != 2'd0 || exec_event != 2'd0) ? address :
+        (stall_mem || env_event != 2'd0 || exec_event != 2'd0) ? address :
         redirect ? actual_next_pc :
         stall ? address :
         predicted_next_pc;
@@ -184,7 +192,7 @@ module cpu (
       .rs2_data(id_rs2_data),
 
       .rd(mem.rd),
-      .write_enable(mem.valid && mem.reg_write && !reset),
+      .write_enable(mem.valid && mem.reg_write && !reset && !stall_mem),
       .write_data(write_back_data)
   );
 
@@ -267,6 +275,11 @@ module cpu (
 
   assign env_event = (reset || !mem.valid) ? 2'd0 : mem.event_code;
 
+  assign data_request = !reset && mem.valid && (mem.load || mem.store);
+
+  // Memory stall 資料還沒準備好
+  assign stall_mem = data_request && !data_ready;
+
   // ==================================================
   // Hazard Detection
   // ==================================================
@@ -298,10 +311,10 @@ module cpu (
   // ==================================================
 
   always_ff @(posedge clk) begin
-    if (reset || redirect || exec_event != 2'd0) begin
+    if (reset || (!stall_mem && (redirect || exec_event != 2'd0))) begin
       id.valid <= 1'b0;
 
-    end else if (env_event == 2'd0 && !stall) begin
+    end else if (!stall_mem && env_event == 2'd0 && !stall) begin
       id.valid             <= 1'b1;
       id.predicted_next_pc <= predicted_next_pc;
       id.pc                <= address;
@@ -314,10 +327,10 @@ module cpu (
   // ==================================================
 
   always_ff @(posedge clk) begin
-    if (reset || redirect || exec_event != 2'd0) begin
+    if (reset || (!stall_mem && (redirect || exec_event != 2'd0))) begin
       ex.valid <= 1'b0;
 
-    end else if (env_event == 2'd0) begin
+    end else if (!stall_mem && env_event == 2'd0) begin
       if (stall) begin
         ex.valid <= 1'b0;
 
@@ -359,7 +372,7 @@ module cpu (
     if (reset) begin
       mem.valid <= 1'b0;
 
-    end else if (env_event == 2'd0) begin
+    end else if (!stall_mem && env_event == 2'd0) begin
       mem.valid      <= ex.valid;
 
       mem.address    <= add_result;
