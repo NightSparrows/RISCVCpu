@@ -1,7 +1,7 @@
 IVERILOG := iverilog
 VVP := vvp
 
-RTL := $(wildcard rtl/*.v)
+RTL := $(wildcard rtl/*.v rtl/*.sv)
 BUILD := build
 
 TARGET ?= register_file
@@ -10,7 +10,7 @@ TARGET ?= register_file
 
 sim:
 	mkdir -p $(BUILD)
-	$(IVERILOG) -Wall \
+	$(IVERILOG) -g2012 -Wall \
 		-s $(TARGET)_tb \
 		-o $(BUILD)/$(TARGET) \
 		$(RTL) tb/$(TARGET)_tb.v

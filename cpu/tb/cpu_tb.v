@@ -2,141 +2,129 @@
 
 module cpu_tb;
 
-    reg clk = 0;
-    reg reset = 1;
+  reg clk = 0;
+  reg reset = 1;
 
-	wire [31:0] address;
-	wire [31:0] instruction;
+  wire [31:0] address;
+  wire [31:0] instruction;
 
-	wire [31:0] data_address;
-	wire [31:0] data_read_data;
+  wire [31:0] data_address;
+  wire [31:0] data_read_data;
 
-	wire [31:0] data_write_data;
-	wire data_write_enable;
+  wire [31:0] data_write_data;
+  wire data_write_enable;
 
-	wire [3:0] data_write_mask;
-	
-	wire [1:0] env_event;
-	reg [63:0] cycle_count = 64'd0;
+  wire [3:0] data_write_mask;
 
-	cpu dut (
-		.clk(clk),
-		.reset(reset),
-		.address(address),
-		.instruction(instruction),
-		.data_address(data_address),
-		.data_read_data(data_read_data),
-		.data_write_data(data_write_data),
-		.data_write_enable(data_write_enable),
-		.data_write_mask(data_write_mask),
-		.env_event(env_event)
-	);
+  wire [1:0] env_event;
+  reg [63:0] cycle_count = 64'd0;
 
-	data_memory u_dmem (
-		.clk(clk),
-		.write_enable(data_write_enable),
-		.address(data_address),
-		.write_data(data_write_data),
-		.read_data(data_read_data),
-		.write_mask(data_write_mask)
-	);
+  cpu dut (
+      .clk(clk),
+      .reset(reset),
+      .address(address),
+      .instruction(instruction),
+      .data_address(data_address),
+      .data_read_data(data_read_data),
+      .data_write_data(data_write_data),
+      .data_write_enable(data_write_enable),
+      .data_write_mask(data_write_mask),
+      .env_event(env_event)
+  );
 
-	instruction_memory u_imem (
-		.address(address),
-		.instruction(instruction)
-	);
+  data_memory u_dmem (
+      .clk(clk),
+      .write_enable(data_write_enable),
+      .address(data_address),
+      .write_data(data_write_data),
+      .read_data(data_read_data),
+      .write_mask(data_write_mask)
+  );
 
-	// 每 5 ns 反轉一次 clk，完整週期是 10 ns。
-    always #5 clk = ~clk;
+  instruction_memory u_imem (
+      .address(address),
+      .instruction(instruction)
+  );
 
-	always @(posedge clk) begin
-		if (reset)
-			cycle_count <= 64'd0;
-		else if (env_event == 2'd0)
-			cycle_count <= cycle_count + 64'd1;
-	end
+  // 每 5 ns 反轉一次 clk，完整週期是 10 ns。
+  always #5 clk = ~clk;
 
-	always @(posedge clk) begin
-		if (!reset) begin
-			if (dut.exec_valid) begin
-				$display(
-					"FETCH_PC=%h EXEC_PC=%h INST=%h ADDR=%h DATA=%h WE=%b MTR=%b WB=%h",
-					address,
-					dut.exec_pc,
-					dut.exec_instruction,
-					data_address,
-					data_read_data,
-					dut.write_enable,
-					dut.mem_to_reg,
-					dut.write_back_data
-				);
-			end
-			else begin
-				$display("FETCH_PC=%h BUBBLE", address);
-			end
+  always @(posedge clk) begin
+    if (reset) cycle_count <= 64'd0;
+    else if (env_event == 2'd0) cycle_count <= cycle_count + 64'd1;
+  end
 
-			if (dut.stall && !dut.redirect)
-				$display("STALL: ID_PC=%h", dut.id_pc);
-		end
-	end
+  always @(posedge clk) begin
+    if (!reset) begin
+      if (dut.exec_valid) begin
+        $display("FETCH_PC=%h EXEC_PC=%h INST=%h ADDR=%h DATA=%h WE=%b MTR=%b WB=%h", address,
+                 dut.exec_pc, dut.exec_instruction, data_address, data_read_data, dut.write_enable,
+                 dut.mem_to_reg, dut.write_back_data);
+      end else begin
+        $display("FETCH_PC=%h BUBBLE", address);
+      end
 
-    initial begin
-	u_dmem.memory[1] = 32'd123;
-
-        $dumpfile("build/cpu.vcd");
-        $dumpvars(0, cpu_tb);
-
-        #10;
-        reset = 0;
-
-	wait (env_event != 2'd0);
-	@(negedge clk);
-
-	$display("Event  = %d", env_event);
-	$display("Cycles = %d", cycle_count);
-
-        $display("x1 = %d", dut.u_regs.registers[1]);
-        $display("x2 = %d", dut.u_regs.registers[2]);
-        $display("x3 = %d", dut.u_regs.registers[3]);
-        $display("x4 = %d", dut.u_regs.registers[4]);
-	$display("x5 = %d", dut.u_regs.registers[5]);
-	$display("x6 = %d", dut.u_regs.registers[6]);
-	$display("x7 = %d", dut.u_regs.registers[7]);
-	$display("x8 = %d", dut.u_regs.registers[8]);
-	$display("x9 = %d", dut.u_regs.registers[9]);
-	$display("x10 = %d", dut.u_regs.registers[10]);
-	$display("x11 = %d", dut.u_regs.registers[11]);
-	$display("x12 = %d", dut.u_regs.registers[12]);
-	$display("x13 = %d", dut.u_regs.registers[13]);
-	$display("x14 = %d", dut.u_regs.registers[14]);
-	$display("x15 = %d", dut.u_regs.registers[15]);
-	$display("x16 = %d", dut.u_regs.registers[16]);
-	$display("x17 = %h", dut.u_regs.registers[17]);
-	$display("x18 = %h", dut.u_regs.registers[18]);
-	$display("x19 = %d", dut.u_regs.registers[19]);
-	$display("x20 = %d", dut.u_regs.registers[20]);
-	$display("x21 = %d", dut.u_regs.registers[21]);
-	$display("x22 = %d", dut.u_regs.registers[22]);
-	$display("x23 = %d", dut.u_regs.registers[23]);
-	$display("x24 = %d", dut.u_regs.registers[24]);
-	$display("x25 = %d", dut.u_regs.registers[25]);
-	$display("x26 = %d", dut.u_regs.registers[26]);
-	$display("x27 = %h", dut.u_regs.registers[27]);
-	$display("x28 = %h", dut.u_regs.registers[28]);
-	$display("x29 = %h", dut.u_regs.registers[29]);
-	$display("x30 = %h", dut.u_regs.registers[30]);
-	$display("x31 = %h", dut.u_regs.registers[31]);
-	$display("memory[3] = %h", u_dmem.memory[3]);
-	$display("memory[2] = %d", u_dmem.memory[2]);
-	$display("Return value = %d", dut.u_regs.registers[10]);
-
-        $finish;
+      if (dut.stall && !dut.redirect) $display("STALL: ID_PC=%h", dut.id.pc);
     end
+  end
 
-	initial begin
-		#10000000;
-		$display("Simulation timeout");
-		$finish;
-	end
+  initial begin
+    u_dmem.memory[1] = 32'd123;
+
+    $dumpfile("build/cpu.vcd");
+    $dumpvars(0, cpu_tb);
+
+    #10;
+    reset = 0;
+
+    wait (env_event != 2'd0);
+    @(negedge clk);
+
+    $display("Event  = %d", env_event);
+    $display("Cycles = %d", cycle_count);
+
+    $display("x1 = %d", dut.u_regs.registers[1]);
+    $display("x2 = %d", dut.u_regs.registers[2]);
+    $display("x3 = %d", dut.u_regs.registers[3]);
+    $display("x4 = %d", dut.u_regs.registers[4]);
+    $display("x5 = %d", dut.u_regs.registers[5]);
+    $display("x6 = %d", dut.u_regs.registers[6]);
+    $display("x7 = %d", dut.u_regs.registers[7]);
+    $display("x8 = %d", dut.u_regs.registers[8]);
+    $display("x9 = %d", dut.u_regs.registers[9]);
+    $display("x10 = %d", dut.u_regs.registers[10]);
+    $display("x11 = %d", dut.u_regs.registers[11]);
+    $display("x12 = %d", dut.u_regs.registers[12]);
+    $display("x13 = %d", dut.u_regs.registers[13]);
+    $display("x14 = %d", dut.u_regs.registers[14]);
+    $display("x15 = %d", dut.u_regs.registers[15]);
+    $display("x16 = %d", dut.u_regs.registers[16]);
+    $display("x17 = %h", dut.u_regs.registers[17]);
+    $display("x18 = %h", dut.u_regs.registers[18]);
+    $display("x19 = %d", dut.u_regs.registers[19]);
+    $display("x20 = %d", dut.u_regs.registers[20]);
+    $display("x21 = %d", dut.u_regs.registers[21]);
+    $display("x22 = %d", dut.u_regs.registers[22]);
+    $display("x23 = %d", dut.u_regs.registers[23]);
+    $display("x24 = %d", dut.u_regs.registers[24]);
+    $display("x25 = %d", dut.u_regs.registers[25]);
+    $display("x26 = %d", dut.u_regs.registers[26]);
+    $display("x27 = %h", dut.u_regs.registers[27]);
+    $display("x28 = %h", dut.u_regs.registers[28]);
+    $display("x29 = %h", dut.u_regs.registers[29]);
+    $display("x30 = %h", dut.u_regs.registers[30]);
+    $display("x31 = %h", dut.u_regs.registers[31]);
+    $display("memory[3] = %h", u_dmem.memory[3]);
+    $display("memory[2] = %d", u_dmem.memory[2]);
+    $display("Return value = %d", dut.u_regs.registers[10]);
+
+    $finish;
+  end
+
+  initial begin
+    #10000000;
+    $display("Simulation timeout");
+    $finish;
+  end
 
 endmodule

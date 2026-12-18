@@ -58,9 +58,13 @@ module cpu (
   // Pipeline register
 
   // IF | ID
-  reg [31:0] id_pc;
-  reg [31:0] id_instruction;
-  reg id_valid;
+  typedef struct packed {
+    logic [31:0] pc;
+    logic [31:0] instruction;
+    logic valid;
+  } if_id_t;
+
+  if_id_t id;
 
   wire [4:0] id_rs1, id_rs2, id_rd;
   wire [6:0] id_opcode, id_funct7;
@@ -142,7 +146,7 @@ module cpu (
 
   decoder u_decoder (
       // input
-      .instruction(id_instruction),
+      .instruction(id.instruction),
 
       // output
       .rs1(id_rs1),
@@ -172,7 +176,7 @@ module cpu (
   );
 
   hazard_unit u_hazard (
-      .id_valid(id_valid),
+      .id_valid(id.valid),
       .id_opcode(id_opcode),
       .id_rs1(id_rs1),
       .id_rs2(id_rs2),
@@ -210,7 +214,7 @@ module cpu (
   );
 
   imm_gen u_imm (
-      .instruction(id_instruction),
+      .instruction(id.instruction),
       .imm(id_imm)
   );
 
@@ -253,7 +257,7 @@ module cpu (
 
   always @(posedge clk) begin
     if (reset || redirect || exec_event != 2'd0) begin
-      id_valid   <= 1'b0;
+      id.valid   <= 1'b0;
       exec_valid <= 1'b0;  // jump 了導致指令失效不能執行
     end else if (env_event == 2'd0) begin
 
@@ -261,14 +265,14 @@ module cpu (
         exec_valid <= 1'b0;
       end else begin
         // IF -> ID
-        id_pc <= address;
-        id_instruction <= instruction;
-        id_valid <= 1'b1;
+        id.pc <= address;
+        id.instruction <= instruction;
+        id.valid <= 1'b1;
 
         // ID -> EX
-        exec_pc <= id_pc;
-        exec_instruction <= id_instruction;
-        exec_valid <= id_valid;
+        exec_pc <= id.pc;
+        exec_instruction <= id.instruction;
+        exec_valid <= id.valid;
 
         rd <= id_rd;
         funct3 <= id_funct3;
