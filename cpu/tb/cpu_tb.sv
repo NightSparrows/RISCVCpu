@@ -87,6 +87,9 @@ module cpu_tb;
       .request(mem_request),
       .ready  (mem_ready),
 
+      .burst(1'b0),
+      .last (),
+
       .address(mem_address),
       .write_enable(mem_write_enable),
       .write_data(mem_write_data),

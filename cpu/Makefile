@@ -14,7 +14,7 @@ sim:
 	$(IVERILOG) -g2012 -Wall \
 		-s $(TARGET)_tb \
 		-o $(BUILD)/$(TARGET) \
-		$(RTL) tb/$(TARGET)_tb.v
+		$(RTL) tb/$(TARGET)_tb.sv
 	$(VVP) $(BUILD)/$(TARGET)
 
 wave:
