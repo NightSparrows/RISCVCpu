@@ -36,6 +36,7 @@ module cpu_tb;
   integer cache_hits;
   integer cache_misses;
   integer memory_stalls;
+  integer writeback_count;
 
   cpu dut (
       .clk(clk),
@@ -126,6 +127,7 @@ module cpu_tb;
       cache_hits <= 0;
       cache_misses <= 0;
       memory_stalls <= 0;
+      writeback_count <= 0;
     end else begin
       if (data_request && data_ready && !data_write_enable) begin
         if (u_cache.hit) cache_hits <= cache_hits + 1;
@@ -133,6 +135,8 @@ module cpu_tb;
       end
 
       if (dut.stall_mem) memory_stalls <= memory_stalls + 1;
+
+      if (mem_request && mem_ready && mem_write_enable) writeback_count <= writeback_count + 1;
     end
   end
 
@@ -188,6 +192,7 @@ module cpu_tb;
     $display("Cache hits    = %0d", cache_hits);
     $display("Cache misses  = %0d", cache_misses);
     $display("Memory stalls = %0d", memory_stalls);
+    $display("Writebacks = %d", writeback_count);
 
     $finish;
   end
